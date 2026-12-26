@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>からだダンス VJ</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#111;font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif}
+#stage{position:fixed;inset:0}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);background:#222}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#menu{position:absolute;inset:0;background:linear-gradient(160deg,#1b2a4a,#3a2a5a);color:#fff;padding:20px;overflow:auto}
+#menu h1{font-size:28px;margin:8px 0 4px}#menu p{opacity:.85;margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.song{border:0;border-radius:18px;padding:18px 14px;font-size:18px;font-weight:700;color:#223;background:#fff;text-align:left;min-height:76px}
+.song small{display:block;font-weight:400;opacity:.65;margin-top:6px;font-size:13px}
+#bar{position:absolute;left:0;right:0;bottom:0;display:none;gap:10px;padding:12px;justify-content:space-between;align-items:center;background:linear-gradient(transparent,rgba(0,0,0,.45))}
+#bar button{border:0;border-radius:999px;padding:12px 20px;font-size:16px;font-weight:700;background:rgba(255,255,255,.92)}
+#status{color:#fff;text-shadow:0 1px 4px #000;font-size:14px}
+#demoBg{position:absolute;inset:0;display:none;background:linear-gradient(180deg,#d8c9a8 0 62%,#a98a63 62% 100%)}
+</style></head><body>
+<div id="stage">
+<div id="demoBg"></div>
+<video id="cam" playsinline muted></video>
+<canvas id="fx"></canvas>
+<div id="menu"><h1>からだダンス VJ</h1><p>曲をえらんでね。手を振ると光がついてくるよ。</p><div class="grid" id="songs"></div></div>
+<div id="bar"><button id="end">おわる</button><div id="status"></div><button id="camBtn">カメラ</button></div>
+</div>
+<script>
+"use strict";
+const CFG={dpr:1.5,particleCap:240,trailLife:0.9,chorusGain:1.8,idleSpeed:0.06};
+const SONGS=[{"id":"kirakira","title":"きらきら星","bpm":96,"mood":{"brightness":0.4,"excitement":0.25,"dark":0.42,"chorus":[],"density":0.8},"melody":[[60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],[65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,2],[67,1],[67,1],[65,1],[65,1],[64,1],[64,1],[62,2],[67,1],[67,1],[65,1],[65,1],[64,1],[64,1],[62,2],[60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],[65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,2]]},{"id":"chocho","title":"ちょうちょう","bpm":112,"mood":{"brightness":0.55,"excitement":0.38,"dark":0.05,"chorus":[],"density":1},"melody":[[67,1],[64,1],[64,2],[65,1],[62,1],[62,2],[60,1],[62,1],[64,1],[65,1],[67,1],[67,1],[67,2],[67,1],[64,1],[64,2],[65,1],[62,1],[62,2],[60,1],[64,1],[67,1],[67,1],[64,2],[64,2]]},{"id":"kaeru","title":"かえるのうた","bpm":104,"mood":{"brightness":0.52,"excitement":0.4,"dark":0.05,"chorus":[],"density":1.1},"melody":[[60,1],[62,1],[64,1],[65,1],[64,1],[62,1],[60,2],[64,1],[65,1],[67,1],[69,1],[67,1],[65,1],[64,2],[60,2],[60,2],[60,2],[60,2],[60,1],[62,1],[64,1],[65,1],[64,1],[62,1],[60,2]]},{"id":"kuri","title":"大きな栗の木の下で","bpm":112,"mood":{"brightness":0.58,"excitement":0.45,"dark":0.02,"chorus":[],"density":1.2},"melody":[[60,1],[60,0.5],[62,0.5],[64,0.5],[64,0.5],[67,1],[64,0.5],[64,0.5],[62,0.5],[62,0.5],[60,2],[64,1],[64,0.5],[65,0.5],[67,1],[72,1],[69,0.5],[72,0.5],[67,3],[72,0.5],[72,0.5],[71,0.5],[67,0.5],[69,0.5],[69,0.5],[69,0.5],[69,0.5],[67,4],[60,1],[60,0.5],[62,0.5],[64,0.5],[64,0.5],[67,1],[64,0.5],[64,0.5],[62,0.5],[62,0.5],[60,2]]},{"id":"mary","title":"メリーさんのひつじ","bpm":100,"mood":{"brightness":0.6,"excitement":0.4,"dark":0,"chorus":[],"density":1},"melody":[[64,1],[62,1],[60,1],[62,1],[64,1],[64,1],[64,2],[62,1],[62,1],[62,2],[64,1],[67,1],[67,2],[64,1],[62,1],[60,1],[62,1],[64,1],[64,1],[64,1],[64,1],[62,1],[62,1],[64,1],[62,1],[60,4]]},{"id":"musunde","title":"むすんでひらいて","bpm":104,"mood":{"brightness":0.62,"excitement":0.5,"dark":0.08,"chorus":[],"density":1.2},"melody":[[64,1],[64,0.5],[62,0.5],[60,1],[60,0.5],[62,0.5],[62,1],[64,0.5],[62,0.5],[60,2],[67,1],[67,0.5],[65,0.5],[64,1],[64,0.5],[62,0.5],[60,1],[62,0.5],[64,0.5],[60,2],[64,1],[64,0.5],[65,0.5],[67,1],[67,0.5],[69,0.5],[69,1],[67,2],[65,1],[64,0.5],[64,0.5],[64,1],[65,0.5],[67,0.5],[67,1],[69,0.5],[69,0.5],[67,3],[64,1],[64,0.5],[62,0.5],[60,1],[60,0.5],[62,0.5],[62,1],[64,0.5],[62,0.5],[60,2],[67,1],[67,0.5],[65,0.5],[64,1],[64,0.5],[62,0.5],[60,1],[62,0.5],[64,0.5],[60,2]]},{"id":"bunbun","title":"ぶんぶんぶん","bpm":116,"mood":{"brightness":0.66,"excitement":0.58,"dark":0,"chorus":[],"density":1.6},"melody":[[67,1],[65,1],[64,1],[0,1],[62,0.5],[64,0.5],[65,0.5],[62,0.5],[60,1],[0,1],[64,0.5],[65,0.5],[67,0.5],[64,0.5],[62,0.5],[64,0.5],[65,0.5],[62,0.5],[64,0.5],[65,0.5],[67,0.5],[64,0.5],[62,0.5],[64,0.5],[65,0.5],[62,0.5],[67,1],[65,1],[64,1],[0,1],[62,0.5],[64,0.5],[65,0.5],[62,0.5],[60,1],[0,1]]},{"id":"katatsumuri","title":"かたつむり","bpm":96,"mood":{"brightness":0.5,"excitement":0.28,"dark":0.04,"chorus":[],"density":0.9},"melody":[[67,0.75],[67,0.25],[67,0.75],[64,0.25],[60,0.75],[60,0.25],[60,0.75],[62,0.25],[64,1],[64,0.5],[62,0.5],[60,1],[62,1],[64,0.5],[65,0.5],[67,0.5],[69,0.5],[67,1],[67,0.5],[67,0.5],[64,1],[62,0.5],[62,0.5],[60,0.5],[62,0.5],[64,1],[67,0.5],[72,0.5],[72,1],[67,0.5],[64,0.5],[67,0.5],[67,0.5],[64,1],[60,0.5],[64,0.5],[64,0.5],[62,0.5],[60,1]]},{"id":"donguri","title":"どんぐりころころ","bpm":108,"mood":{"brightness":0.57,"excitement":0.46,"dark":0.02,"chorus":[],"density":1.3},"melody":[[67,1],[64,0.5],[64,0.5],[65,0.5],[64,0.5],[62,0.5],[60,0.5],[67,1],[64,0.5],[64,0.5],[62,2],[64,0.5],[64,0.5],[67,0.5],[67,0.5],[69,0.5],[69,0.5],[69,1],[72,1],[64,0.5],[64,0.5],[67,2],[67,0.5],[67,0.5],[64,0.5],[64,0.5],[65,0.5],[64,0.5],[62,0.5],[60,0.5],[67,1],[64,0.5],[64,0.5],[62,2],[67,1],[64,1],[69,1],[67,0.5],[67,0.5],[69,0.5],[69,0.5],[71,0.5],[71,0.5],[72,2]]},{"id":"amefuri","title":"あめふり","bpm":112,"mood":{"brightness":0.55,"excitement":0.52,"dark":0.03,"chorus":[],"density":1.4},"melody":[[72,0.75],[69,0.25],[72,0.75],[69,0.25],[67,0.75],[64,0.25],[67,0.75],[64,0.25],[67,1],[72,1],[72,1],[69,1],[60,0.5],[60,0.5],[60,0.5],[62,0.5],[64,0.5],[67,0.5],[69,0.5],[69,0.5],[64,1],[64,0.5],[64,0.5],[62,1],[60,1],[72,0.75],[69,0.25],[72,0.75],[69,0.25],[67,0.75],[64,0.25],[67,0.75],[64,0.25],[67,1],[72,1],[72,1],[0,1]]},{"id":"yuki","title":"雪やこんこ","bpm":104,"mood":{"brightness":0.6,"excitement":0.48,"dark":0.06,"chorus":[],"density":1.2},"melody":[[67,0.75],[69,0.25],[67,0.75],[69,0.25],[67,1],[64,1],[64,0.75],[65,0.25],[64,0.75],[65,0.25],[64,1],[60,1],[64,0.5],[60,0.5],[62,0.5],[64,0.5],[60,0.5],[62,0.5],[64,0.5],[67,0.5],[62,1],[64,1],[62,2],[67,0.75],[69,0.25],[67,0.75],[69,0.25],[67,0.5],[67,0.5],[64,0.5],[64,0.5],[64,0.5],[65,0.5],[64,0.5],[65,0.5],[64,0.5],[64,0.5],[60,1],[69,0.5],[67,0.5],[64,0.5],[67,0.5],[67,0.5],[64,0.5],[60,0.5],[64,0.5],[64,0.5],[62,0.5],[62,0.5],[60,2.5]]}];
+const PRESETS={
+ bright:{name:"虹色",colors:["#ffd93d","#ff8fab","#6fd3ff","#9dff70"],width:1,speed:1,shape:"round"},
+ quiet:{name:"しずか",colors:["#8fd8ff","#7aa7ff","#c3a6ff","#e6f4ff"],width:.7,speed:.55,shape:"round"},
+ genki:{name:"げんき",colors:["#ff9f1c","#ff5d8f","#ffd60a","#ff7b54"],width:1.45,speed:1.25,shape:"round"},
+ acoustic:{name:"やさしい",colors:["#a7d46f","#e9f5c8","#f4e3b2","#7fc8a9"],width:.9,speed:.8,shape:"leaf"},
+ electronic:{name:"でんし",colors:["#b388ff","#4de3ff","#5f7cff","#ff6ee7"],width:1.1,speed:1.1,shape:"diamond"},
+ grand:{name:"きらきら",colors:["#ffd700","#fff3b0","#8ecbff","#ffffff"],width:1.25,speed:.9,shape:"star"}
+};
+function presetFor(song){
+ const m=song.mood||{};
+ if(m.dark>0.3||m.excitement<0.32)return "quiet";
+ if(m.excitement>0.55)return "genki";
+ if(m.brightness>0.58&&m.density<1.15)return "acoustic";
+ if(m.brightness>0.55)return "bright";
+ return "bright";
+}
+function stateFor(motion,chorus){
+ if(chorus&&motion>0.04)return "CHORUS";
+ if(motion>0.04)return "DANCE";
+ return "IDLE";
+}
+const $=id=>document.getElementById(id);
+const canvas=$("fx"),ctx=canvas.getContext("2d"),video=$("cam");
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,CFG.dpr);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener("resize",resize);resize();
+
+let song=null,preset=PRESETS.bright,playing=false,startAt=0,loopBeats=32,beatIdx=-1,noteEvents=[];
+let particles=[],trails={L:[],R:[],T:[]},pose=null,prevHip=null,jumpLatch=0,motionSmooth=0,chorus=false,state="IDLE",handsUp=0;
+let audio=null,master=null;
+function ensureAudio(){if(audio)return;audio=new(window.AudioContext||window.webkitAudioContext)();master=audio.createGain();master.gain.value=.5;master.connect(audio.destination)}
+function tone(midi,t,dur,vol,type){if(!midi)return;const o=audio.createOscillator(),g=audio.createGain();o.type=type||"triangle";o.frequency.value=440*Math.pow(2,(midi-69)/12);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.05)}
+function buildEvents(){noteEvents=[];let b=0;for(const[m,d]of song.melody){noteEvents.push({beat:b,midi:m,dur:d});b+=d}loopBeats=b}
+function schedule(){
+ if(!playing)return;
+ const spb=60/song.bpm,now=audio.currentTime,elapsed=now-startAt,beatFloat=elapsed/spb;
+ const cur=Math.floor(beatFloat*2);
+ if(cur!==beatIdx){beatIdx=cur;
+   const beatInLoop=((cur/2)%loopBeats+loopBeats)%loopBeats;
+   // chorus: latter part of loop after first pass; reaction gain only, no auto effects
+   chorus = elapsed>loopBeats*spb && beatInLoop>loopBeats*0.45 && beatInLoop<loopBeats*0.9;
+   if(cur%2===0){const beat=beatInLoop;for(const e of noteEvents)if(Math.abs(e.beat-beat)<.01)tone(e.midi,now+.01,Math.min(e.dur*spb,.9),.32);
+     if(beat%2===0)tone(48,now+.01,.25,.12,"sine");}
+   else{for(const e of noteEvents)if(Math.abs(e.beat-beatInLoop)<.01)tone(e.midi,now+.01,Math.min(e.dur*spb,.9),.32);}
+ }
+ requestAnimationFrame(schedule);
+}
+// menu
+const grid=$("songs");
+for(const s of SONGS){const b=document.createElement("button");b.className="song";b.innerHTML=s.title+"<small>"+PRESETS[presetFor(s)].name+"の光</small>";b.onclick=()=>start(s);grid.appendChild(b)}
+async function start(s){
+ song=s;preset=PRESETS[presetFor(s)];buildEvents();ensureAudio();await audio.resume();
+ $("menu").style.display="none";$("bar").style.display="flex";$("status").textContent=s.title;
+ particles=[];trails={L:[],R:[],T:[]};playing=true;startAt=audio.currentTime+.1;beatIdx=-1;schedule();
+ startCamera();
+}
+$("end").onclick=()=>{playing=false;stopCamera();$("menu").style.display="block";$("bar").style.display="none";$("demoBg").style.display="none"};
+$("camBtn").onclick=()=>startCamera(true);
+
+let stream=null,poseLandmarker=null,poseBusy=false,lastPoseAt=0;
+async function startCamera(retry){
+ if(stream)return;
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:1280},height:{ideal:720}},audio:false});
+  video.srcObject=stream;await video.play();$("demoBg").style.display="none";$("status").textContent=song?song.title:"";
+  initPose();
+ }catch(e){
+  $("demoBg").style.display="block";
+  $("status").textContent="カメラなし：指でなぞってね ("+(e.name||e)+")";
+ }
+}
+function stopCamera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopCamera()});
+async function initPose(){
+ if(poseLandmarker)return;
+ try{
+  const vision=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14");
+  const files=await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const opts={baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:"GPU"},runningMode:"VIDEO",numPoses:1};
+  try{poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,opts)}
+  catch(e){opts.baseOptions.delegate="CPU";poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,opts)}
+ }catch(e){$("status").textContent="姿勢推定なし：指でなぞってね"}
+}
+function detectPose(now){
+ if(!poseLandmarker||!stream||video.readyState<2||poseBusy||now-lastPoseAt<33)return;
+ poseBusy=true;lastPoseAt=now;
+ try{const r=poseLandmarker.detectForVideo(video,now);pose=(r.landmarks&&r.landmarks[0])||null}catch(e){pose=null}
+ poseBusy=false;
+}
+// landmark indices: shoulders 11,12 wrists 15,16 hips 23,24 ankles 27,28
+function pt(lm){if(!lm||(lm.visibility!==undefined&&lm.visibility<0.35))return null;return{x:(1-lm.x)*W,y:lm.y*H}}
+let smooth={};
+function smoothPt(key,p){if(!p)return null;const s=smooth[key];if(!s){smooth[key]={x:p.x,y:p.y};return smooth[key]}s.x+=(p.x-s.x)*.65;s.y+=(p.y-s.y)*.65;return s}
+function addTrail(key,p,now){
+ if(!p)return;const tr=trails[key];const last=tr[tr.length-1];
+ const speed=last?Math.hypot(p.x-last.x,p.y-last.y):0;
+ tr.push({x:p.x,y:p.y,t:now,speed});
+ while(tr.length&&now-tr[0].t>CFG.trailLife*(state==="CHORUS"?1.4:1))tr.shift();
+ if(speed>14&&particles.length<CFG.particleCap)spawn(p.x,p.y,state==="CHORUS"?3:1,60);
+}
+function spawn(x,y,n,power){
+ for(let i=0;i<n&&particles.length<CFG.particleCap;i++){
+  const a=Math.random()*Math.PI*2,v=(20+Math.random()*power)*preset.speed;
+  particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-30,life:0,max:.7+Math.random()*.8,r:3+Math.random()*6,c:preset.colors[(Math.random()*preset.colors.length)|0],rot:Math.random()*6});
+ }
+}
+function burst(x,y){spawn(x,y,state==="CHORUS"?46:28,190)}
+// touch fallback
+let touching=false;
+canvas.addEventListener("pointerdown",e=>{touching=true;addTrail("T",{x:e.clientX,y:e.clientY},performance.now()/1000);burst(e.clientX,e.clientY)});
+canvas.addEventListener("pointermove",e=>{if(touching)addTrail("T",{x:e.clientX,y:e.clientY},performance.now()/1000)});
+addEventListener("pointerup",()=>touching=false);
+
+let lastT=performance.now()/1000,idleSpawn=0;
+function frame(){
+ requestAnimationFrame(frame);
+ const now=performance.now()/1000,dt=Math.min(.05,now-lastT);lastT=now;
+ ctx.clearRect(0,0,W,H);
+ if(!playing)return;
+ detectPose(performance.now());
+ let motion=0,hip=null,feet=null;
+ if(pose){
+  const lw=smoothPt("L",pt(pose[15])),rw=smoothPt("R",pt(pose[16]));
+  const ls=pt(pose[11]),rs=pt(pose[12]),lh=pt(pose[23]),rh=pt(pose[24]),la=pt(pose[27]),ra=pt(pose[28]);
+  if(lh&&rh)hip={x:(lh.x+rh.x)/2,y:(lh.y+rh.y)/2};
+  if(la&&ra)feet={x:(la.x+ra.x)/2,y:(la.y+ra.y)/2};
+  addTrail("L",lw,now);addTrail("R",rw,now);
+  if(hip&&prevHip){const v=(prevHip.y-hip.y)/Math.max(dt,.001);motion=Math.hypot(hip.x-prevHip.x,hip.y-prevHip.y)/H/Math.max(dt,.001);
+    if(v>H*0.55&&now-jumpLatch>0.7){jumpLatch=now;if(feet)burst(feet.x,feet.y)}}
+  prevHip=hip;
+  // hands-up ribbon (small 4th element)
+  handsUp=(lw&&rw&&ls&&rs&&lw.y<ls.y&&rw.y<rs.y)?Math.min(1,handsUp+dt*3):Math.max(0,handsUp-dt*3);
+  if(handsUp>0.05&&lw&&rw)drawRibbon(lw,rw,handsUp);
+ } else {handsUp=Math.max(0,handsUp-dt*3)}
+ // wrist motion also counts
+ for(const k of["L","R"]){const tr=trails[k];if(tr.length>1)motion=Math.max(motion,tr[tr.length-1].speed/H*8)}
+ motionSmooth+=(motion-motionSmooth)*.2;
+ state=stateFor(motionSmooth,chorus);
+ // idle glow + drifting particles around body center (or screen center in demo)
+ const cx=hip?hip.x:W/2,cy=hip?hip.y:H*0.55;
+ if(state==="IDLE"){
+  const r=Math.min(W,H)*0.42,g=ctx.createRadialGradient(cx,cy,0,cx,cy,r);
+  g.addColorStop(0,hexA(preset.colors[0],.20));g.addColorStop(1,hexA(preset.colors[0],0));
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fill();
+  idleSpawn-=dt;if(idleSpawn<=0){idleSpawn=.35;spawn(cx+(Math.random()-.5)*W*.5,cy+(Math.random()-.5)*H*.4,1,18)}
+ }
+ drawTrail(trails.L);drawTrail(trails.R);drawTrail(trails.T);
+ // particles
+ ctx.globalCompositeOperation="lighter";
+ particles=particles.filter(p=>(p.life+=dt)<p.max);
+ for(const p of particles){
+  p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=55*dt;p.vx*=.985;p.rot+=dt*2;
+  const a=1-p.life/p.max;ctx.globalAlpha=a*.85;ctx.fillStyle=p.c;
+  drawShape(p);
+ }
+ ctx.globalAlpha=1;ctx.globalCompositeOperation="source-over";
+}
+function drawShape(p){
+ ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);
+ if(preset.shape==="leaf"){ctx.beginPath();ctx.ellipse(0,0,p.r,p.r*.45,0,0,7);ctx.fill()}
+ else if(preset.shape==="diamond"){ctx.beginPath();ctx.moveTo(0,-p.r);ctx.lineTo(p.r*.6,0);ctx.lineTo(0,p.r);ctx.lineTo(-p.r*.6,0);ctx.fill()}
+ else if(preset.shape==="star"){ctx.beginPath();for(let i=0;i<10;i++){const r=i%2?p.r*.45:p.r,a=i*Math.PI/5-Math.PI/2;ctx[i?"lineTo":"moveTo"](Math.cos(a)*r,Math.sin(a)*r)}ctx.fill()}
+ else{ctx.beginPath();ctx.arc(0,0,p.r,0,7);ctx.fill()}
+ ctx.restore();
+}
+function drawTrail(tr){
+ if(tr.length<2)return;
+ ctx.globalCompositeOperation="lighter";ctx.lineCap="round";ctx.lineJoin="round";
+ const gain=state==="CHORUS"?CFG.chorusGain:1;
+ for(let i=1;i<tr.length;i++){
+  const a=tr[i-1],b=tr[i],f=i/tr.length;
+  ctx.strokeStyle=preset.colors[i%preset.colors.length];
+  ctx.globalAlpha=f*.75;
+  ctx.lineWidth=Math.max(2,(4+Math.min(26,b.speed*.55))*preset.width*gain*f);
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+ }
+ ctx.globalAlpha=1;ctx.globalCompositeOperation="source-over";
+}
+function drawRibbon(l,r,amt){
+ ctx.globalCompositeOperation="lighter";ctx.lineCap="round";
+ for(let k=0;k<3;k++){
+  ctx.strokeStyle=preset.colors[k%preset.colors.length];ctx.globalAlpha=.35*amt;
+  ctx.lineWidth=(10-k*3)*preset.width;
+  ctx.beginPath();ctx.moveTo(l.x,l.y);
+  ctx.quadraticCurveTo((l.x+r.x)/2,Math.min(l.y,r.y)-H*.12-k*14,r.x,r.y);ctx.stroke();
+ }
+ ctx.globalAlpha=1;ctx.globalCompositeOperation="source-over";
+}
+function hexA(hex,a){const n=parseInt(hex.slice(1),16);return`rgba(${n>>16&255},${n>>8&255},${n&255},${a})`}
+requestAnimationFrame(frame);
+window.__VJ_TEST__={presetFor,stateFor,SONGS,PRESETS,CFG,getParticles:()=>particles.length};
+</script></body></html>
